@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard • Starlink GNSS Control Panel{% endblock %}
+
+{% block body %}
+<header class="topbar">
+  <div>
+    <p class="eyebrow">Starlink GNSS Control Panel</p>
+    <h1>Operational Dashboard</h1>
+  </div>
+  <div class="topbar-actions">
+    <button type="button" class="button button-ghost" id="themeToggle">Toggle theme</button>
+    <form method="post" action="/logout">
+      <button type="submit" class="button button-ghost">Log out</button>
+    </form>
+  </div>
+</header>
+
+<main class="dashboard" id="dashboardRoot">
+  <section class="hero hero-status" id="healthHero">
+    <div>
+      <p class="eyebrow">Interference posture</p>
+      <h2 id="healthTitle">{{ snapshot.health.title }}</h2>
+      <p id="healthSummary">{{ snapshot.health.summary }}</p>
+    </div>
+    <div class="hero-meta">
+      <span class="health-pill health-{{ snapshot.health.level }}" id="healthLevel">{{ snapshot.health.level }}</span>
+      <span id="lastUpdated">{{ snapshot.timestamp }}</span>
+    </div>
+  </section>
+
+  <section class="grid grid-sources">
+    <article class="card source-card" data-source="selected">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Selected feed</p>
+          <h3 id="selectedSourceLabel">{{ snapshot.sources.selected.source if snapshot.sources.selected else "none" }}</h3>
+        </div>
+        <span class="status-dot status-dot-live"></span>
+      </div>
+      <dl class="metric-list">
+        <div><dt>Latitude</dt><dd id="selectedLat">-</dd></div>
+        <div><dt>Longitude</dt><dd id="selectedLon">-</dd></div>
+        <div><dt>Altitude</dt><dd id="selectedAlt">-</dd></div>
+        <div><dt>Uncertainty</dt><dd id="selectedUnc">-</dd></div>
+        <div><dt>SOG</dt><dd id="selectedSog">-</dd></div>
+        <div><dt>COG</dt><dd id="selectedCog">-</dd></div>
+      </dl>
+    </article>
+    <article class="card source-card" data-source="grpc">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Starlink gRPC</p>
+          <h3>Dish diagnostics</h3>
+        </div>
+        <span class="status-chip" id="grpcStatus">-</span>
+      </div>
+      <dl class="metric-list compact">
+        <div><dt>Position</dt><dd id="grpcPosition">-</dd></div>
+        <div><dt>Uncertainty</dt><dd id="grpcUncertainty">-</dd></div>
+        <div><dt>Reference offset</dt><dd id="grpcReference">-</dd></div>
+      </dl>
+    </article>
+    <article class="card source-card" data-source="gdl90">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">ForeFlight GDL-90</p>
+          <h3>Ownship stream</h3>
+        </div>
+        <span class="status-chip" id="gdl90Status">-</span>
+      </div>
+      <dl class="metric-list compact">
+        <div><dt>Position</dt><dd id="gdl90Position">-</dd></div>
+        <div><dt>Uncertainty</dt><dd id="gdl90Uncertainty">-</dd></div>
+        <div><dt>Reference offset</dt><dd id="gdl90Reference">-</dd></div>
+      </dl>
+    </article>
+    <article class="card source-card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">NMEA bridge</p>
+          <h3>Output engine</h3>
+        </div>
+        <span class="status-chip" id="nmeaState">{{ "running" if nmea_status.running else "stopped" }}</span>
+      </div>
+      <dl class="metric-list compact">
+        <div><dt>Mode</dt><dd id="nmeaModeLabel">{{ config.nmea_mode }}</dd></div>
+        <div><dt>TCP clients</dt><dd id="nmeaClients">{{ nmea_status.clients }}</dd></div>
+        <div><dt>TCP port</dt><dd id="nmeaTcpPort">{{ config.tcp_port if config.tcp_enabled else "disabled" }}</dd></div>
+      </dl>
+      <div class="button-row">
+        <button class="button button-primary" data-action="start-nmea">Start</button>
+        <button class="button button-ghost" data-action="restart-nmea">Restart</button>
+        <button class="button button-danger" data-action="stop-nmea">Stop</button>
+      </div>
+    </article>
+  </section>
+
+  <section class="grid grid-visuals">
+    <article class="card card-large">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Accuracy field</p>
+          <h3>Reference scatter</h3>
+        </div>
+        <p class="card-note">Recent selected fixes plotted east/north of the active reference.</p>
+      </div>
+      <canvas id="scatterCanvas" width="900" height="440"></canvas>
+    </article>
+    <article class="card card-large">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Stability trends</p>
+          <h3>Uncertainty and offset</h3>
+        </div>
+        <p class="card-note">Tracks uncertainty versus reference offset over recent samples.</p>
+      </div>
+      <canvas id="trendCanvas" width="900" height="440"></canvas>
+    </article>
+  </section>
+
+  <section class="grid grid-config">
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Configuration</p>
+          <h3>Integration and NMEA outputs</h3>
+        </div>
+      </div>
+      <form class="stack-form" id="configForm">
+        <div class="field-grid">
+          <label><span>Dish gRPC address</span><input type="text" name="dish_addr" value="{{ config.dish_addr }}"></label>
+          <label><span>Starlink interface</span>
+            <select name="starlink_interface">
+              <option value="any" {% if config.starlink_interface == "any" %}selected{% endif %}>any available path</option>
+              {% for iface in interface_options %}
+              <option value="{{ iface.name }}" {% if config.starlink_interface == iface.name %}selected{% endif %}>{{ iface.name }}{% if iface.ipv4 %} · {{ iface.ipv4 }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label><span>Web client interface</span>
+            <select name="web_interface">
+              <option value="any" {% if config.web_interface == "any" %}selected{% endif %}>all interfaces</option>
+              {% for iface in interface_options %}
+              <option value="{{ iface.name }}" {% if config.web_interface == iface.name %}selected{% endif %}>{{ iface.name }}{% if iface.ipv4 %} · {{ iface.ipv4 }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label><span>NMEA interface</span>
+            <select name="nmea_interface">
+              <option value="any" {% if config.nmea_interface == "any" %}selected{% endif %}>all interfaces</option>
+              {% for iface in interface_options %}
+              <option value="{{ iface.name }}" {% if config.nmea_interface == iface.name %}selected{% endif %}>{{ iface.name }}{% if iface.ipv4 %} · {{ iface.ipv4 }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label><span>NMEA mode</span>
+            <select name="nmea_mode">
+              {% for mode in ["dual", "gdl90", "grpc"] %}
+              <option value="{{ mode }}" {% if config.nmea_mode == mode %}selected{% endif %}>{{ mode }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label><span>Web UI port</span><input type="number" name="web_port" value="{{ config.web_port }}"></label>
+          <label><span>Output rate (Hz)</span><input type="number" step="0.1" min="0.2" name="output_rate_hz" value="{{ config.output_rate_hz }}"></label>
+          <label><span>Monitor rate (Hz)</span><input type="number" step="0.1" min="0.5" name="monitor_interval_hz" value="{{ config.monitor_interval_hz }}"></label>
+          <label><span>TCP port</span><input type="number" name="tcp_port" value="{{ config.tcp_port }}"></label>
+          <label><span>UDP port</span><input type="number" name="udp_port" value="{{ config.udp_port }}"></label>
+          <label><span>Serial device</span><input type="text" name="serial_port" value="{{ config.serial_port }}"></label>
+          <label><span>Serial baud</span><input type="number" name="serial_baud" value="{{ config.serial_baud }}"></label>
+          <label><span>Reference threshold (m)</span><input type="number" step="1" name="alert_reference_threshold_m" value="{{ config.alert_reference_threshold_m }}"></label>
+          <label><span>Divergence threshold (m)</span><input type="number" step="1" name="alert_divergence_threshold_m" value="{{ config.alert_divergence_threshold_m }}"></label>
+          <label><span>Uncertainty threshold (m)</span><input type="number" step="1" name="alert_uncertainty_threshold_m" value="{{ config.alert_uncertainty_threshold_m }}"></label>
+          <label><span>Retention (days)</span><input type="number" min="1" name="log_retention_days" value="{{ config.log_retention_days }}"></label>
+        </div>
+        <div class="toggle-grid">
+          <label class="toggle"><input type="checkbox" name="grpc_enabled" {% if config.grpc_enabled %}checked{% endif %}><span>Enable gRPC monitoring</span></label>
+          <label class="toggle"><input type="checkbox" name="gdl90_enabled" {% if config.gdl90_enabled %}checked{% endif %}><span>Enable ForeFlight monitoring</span></label>
+          <label class="toggle"><input type="checkbox" name="nmea_enabled" {% if config.nmea_enabled %}checked{% endif %}><span>Enable NMEA output</span></label>
+          <label class="toggle"><input type="checkbox" name="tcp_enabled" {% if config.tcp_enabled %}checked{% endif %}><span>Enable TCP output</span></label>
+          <label class="toggle"><input type="checkbox" name="udp_enabled" {% if config.udp_enabled %}checked{% endif %}><span>Enable UDP broadcast</span></label>
+          <label class="toggle"><input type="checkbox" name="serial_enabled" {% if config.serial_enabled %}checked{% endif %}><span>Enable serial output</span></label>
+        </div>
+        <div class="button-row">
+          <button type="submit" class="button button-primary">Save configuration</button>
+          <p class="inline-status" id="configSaveStatus"></p>
+        </div>
+        <p class="card-note">Changing the web client interface or web port restarts the control panel so it can rebind to the selected network path.</p>
+      </form>
+    </article>
+
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Reference profiles</p>
+          <h3>Known-good install locations</h3>
+        </div>
+      </div>
+      <form class="stack-form" id="referenceForm">
+        <input type="hidden" name="profile_id" value="">
+        <div class="field-grid">
+          <label><span>Name</span><input type="text" name="name" placeholder="Main vessel mast"></label>
+          <label><span>Latitude</span><input type="number" step="0.000001" name="latitude"></label>
+          <label><span>Longitude</span><input type="number" step="0.000001" name="longitude"></label>
+          <label><span>Altitude (m)</span><input type="number" step="0.1" name="altitude_m" value="0"></label>
+        </div>
+        <label><span>Notes</span><textarea name="notes" rows="3" placeholder="Survey point, deck level, or radar alignment notes"></textarea></label>
+        <label class="toggle"><input type="checkbox" name="is_active"><span>Set as active reference</span></label>
+        <div class="button-row">
+          <button type="submit" class="button button-primary">Save profile</button>
+          <p class="inline-status" id="referenceSaveStatus"></p>
+        </div>
+      </form>
+      <div class="list-panel" id="referenceList">
+        {% for ref in references %}
+        <article class="list-item">
+          <div>
+            <strong>{{ ref.name }}</strong>
+            <p>{{ "%.6f"|format(ref.latitude) }}, {{ "%.6f"|format(ref.longitude) }} · {{ "%.1f"|format(ref.altitude_m) }} m</p>
+          </div>
+          <span class="status-chip {% if ref.is_active %}status-chip-ok{% endif %}">{{ "active" if ref.is_active else "stored" }}</span>
+        </article>
+        {% endfor %}
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Wi-Fi control</p>
+          <h3>Pi wireless interface</h3>
+        </div>
+      </div>
+      <dl class="metric-list compact wifi-summary">
+        <div><dt>Interface</dt><dd id="wifiInterface">wlan0</dd></div>
+        <div><dt>State</dt><dd id="wifiState">-</dd></div>
+        <div><dt>Radio</dt><dd id="wifiRadio">-</dd></div>
+        <div><dt>Active SSID</dt><dd id="wifiSsid">-</dd></div>
+      </dl>
+      <div class="button-row">
+        <button class="button button-primary" data-action="wifi-scan">Scan</button>
+        <button class="button button-ghost" data-action="wifi-radio-on">Radio on</button>
+        <button class="button button-ghost" data-action="wifi-radio-off">Radio off</button>
+        <button class="button button-danger" data-action="wifi-disconnect">Disconnect</button>
+        <p class="inline-status" id="wifiActionStatus"></p>
+      </div>
+      <form class="stack-form" id="wifiConnectForm">
+        <div class="field-grid">
+          <label><span>SSID</span><input type="text" name="ssid" placeholder="Starlink SSID"></label>
+          <label><span>Password</span><input type="password" name="password" autocomplete="new-password" placeholder="Wi-Fi passphrase"></label>
+        </div>
+        <div class="toggle-grid">
+          <label class="toggle"><input type="checkbox" name="hidden"><span>Hidden network</span></label>
+          <label class="toggle"><input type="checkbox" name="autoconnect" checked><span>Reconnect automatically</span></label>
+        </div>
+        <div class="button-row">
+          <button type="submit" class="button button-primary">Connect to Wi-Fi</button>
+        </div>
+      </form>
+      <div class="list-grid">
+        <div>
+          <p class="eyebrow">Nearby networks</p>
+          <div class="list-panel" id="wifiScanList"></div>
+        </div>
+        <div>
+          <p class="eyebrow">Saved Wi-Fi profiles</p>
+          <div class="list-panel" id="wifiSavedList"></div>
+        </div>
+      </div>
+      <p class="card-note" id="wifiLastScan">No scan run yet.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Network view</p>
+          <h3>Pi interfaces</h3>
+        </div>
+      </div>
+      <div class="list-panel" id="networkList"></div>
+      <p class="card-note">The UI highlights the current default route so you can confirm USB WAN fallback without changing routes from the browser.</p>
+    </article>
+
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <p class="eyebrow">Account</p>
+          <h3>Admin password</h3>
+        </div>
+      </div>
+      <form class="stack-form" id="passwordForm">
+        <label><span>Current password</span><input type="password" name="current_password" autocomplete="current-password" required></label>
+        <label><span>New password</span><input type="password" name="new_password" autocomplete="new-password" required></label>
+        <div class="button-row">
+          <button type="submit" class="button button-primary">Change password</button>
+          <p class="inline-status" id="passwordSaveStatus"></p>
+        </div>
+      </form>
+    </article>
+  </section>
+</main>
+
+<script id="initialSnapshot" type="application/json">{{ snapshot|tojson }}</script>
+<script>
+  window.starlinkConsole = {
+    csrfToken: {{ csrf_token|tojson }}
+  };
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ request.url_for('static', path='app.js') }}" defer></script>
+{% endblock %}

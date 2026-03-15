@@ -1,0 +1,15 @@
+[Unit]
+Description=Starlink NMEA Bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/starlink-gnss-nmea
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/starlink-gnss-nmea/.venv/bin/python %h/starlink-gnss-nmea/starlink_nmea_bridge.py --mode dual
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

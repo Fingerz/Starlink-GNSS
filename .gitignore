@@ -1,0 +1,10 @@
+.env.local
+.venv/
+enterprise-api/
+__pycache__/
+*.pyc
+starlink_logs/
+.DS_Store
+.playwright-cli/
+output/
+data/

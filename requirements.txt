@@ -1,0 +1,10 @@
+grpcio
+grpcio-tools
+protobuf
+pyserial
+fastapi
+itsdangerous
+jinja2
+psutil
+python-multipart
+uvicorn

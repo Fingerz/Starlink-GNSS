@@ -1,0 +1,17 @@
+[Unit]
+Description=Starlink GNSS Control Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/starlink-gnss-nmea
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/starlink-gnss-nmea/.venv/bin/python %h/starlink-gnss-nmea/run_control_panel.py
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

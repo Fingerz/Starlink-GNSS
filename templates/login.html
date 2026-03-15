@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Login • Starlink GNSS Control Panel{% endblock %}
+
+{% block body %}
+<main class="auth-layout">
+  <section class="auth-panel auth-panel-brand">
+    <p class="eyebrow">Secure Pi Control Plane</p>
+    <h1>Starlink GNSS Control Panel</h1>
+    <p class="lede">
+      Manage NMEA output, compare gRPC and ForeFlight telemetry in real time,
+      and evaluate interference risk with accuracy visuals tuned for fixed-install
+      Starlink deployments.
+    </p>
+    <div class="brand-grid">
+      <article>
+        <h2>Live source coherence</h2>
+        <p>Track gRPC and GDL-90 side-by-side with latency, divergence, and uncertainty.</p>
+      </article>
+      <article>
+        <h2>Edge-resident history</h2>
+        <p>SQLite with WAL logging keeps local telemetry resilient and queryable without cloud dependencies.</p>
+      </article>
+      <article>
+        <h2>Operator-focused alerts</h2>
+        <p>Highlight suspicious drift, uncertainty spikes, and source disagreement before they reach downstream nav gear.</p>
+      </article>
+    </div>
+  </section>
+  <section class="auth-panel auth-panel-form">
+    <div class="auth-card">
+      <div class="auth-card-header">
+        <p class="eyebrow">Authorized Access</p>
+        <h2>Sign in</h2>
+      </div>
+      {% if error %}
+      <div class="notice notice-critical">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="/login" class="stack-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label>
+          <span>Username</span>
+          <input type="text" name="username" value="admin" autocomplete="username" required>
+        </label>
+        <label>
+          <span>Password</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="button button-primary">Enter Control Panel</button>
+      </form>
+      <p class="support-note">
+        On first boot, the generated admin password is written locally on the Pi at
+        <code>{{ bootstrap_password_path }}</code> unless <code>STARLINK_UI_ADMIN_PASSWORD</code> is set.
+      </p>
+    </div>
+  </section>
+</main>
+{% endblock %}
